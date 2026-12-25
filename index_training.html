@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<!--
+  CueDesk — Trainingsspiele am Tablet
+  Copyright (c) 2026 Matthias Haas
+  SPDX-License-Identifier: MIT
+
+  Ablauf: Wer trainiert (Vereinsspieler oder Gast) -> Anmelden mit Trainings-PIN
+  -> Spiel waehlen -> spielen -> Ergebnis speichern. Gerechnet wird in
+  js/training-regeln.ts, gespeichert ueber js/anbindung.ts. Von Gaesten wird
+  nichts gespeichert; ohne CueDesk (offline) gibt es nur "Gast".
+-->
+<html lang="de">
+<head>
+<link rel="manifest" href="manifest.json">
+<meta charset="UTF-8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#534ab7">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no, maximum-scale=1">
+<title>Training</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+CiAgPGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMzAiIGZpbGw9IiMxYTFhMWEiLz4KICA8Y2lyY2xlIGN4PSIyNCIgY3k9IjIyIiByPSI4IiBmaWxsPSIjZmZmZmZmIiBvcGFjaXR5PSIwLjE4Ii8+CiAgPGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMTUiIGZpbGw9IiNmZGZkZjIiLz4KICA8dGV4dCB4PSIzMiIgeT0iMzkiIGZvbnQtZmFtaWx5PSJBcmlhbCwgSGVsdmV0aWNhLCBzYW5zLXNlcmlmIiBmb250LXNpemU9IjIyIiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0iIzExMSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+ODwvdGV4dD4KPC9zdmc+Cg==">
+<style>
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; font-family: Arial, sans-serif; background: #dddddd; color: #222;
+  height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden;
+  touch-action: manipulation;
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+}
+button { font: inherit; border: none; border-radius: 1vmin; cursor: pointer; }
+button:disabled { opacity: .35; cursor: default; }
+
+/* Kopfzeile wie beim 8/9/10-Ball-Board */
+#header { flex: none; background: #1f3b73; color: #fff; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1vmin; padding: .8vmin 2vmin; font-weight: bold; }
+#hdr-title { font-size: 4vmin; white-space: nowrap; }
+.hdr-left, .hdr-right { display: flex; align-items: center; gap: 1.5vmin; min-width: 0; }
+.hdr-right { justify-self: end; }
+#home-btn { font-size: 3vmin; line-height: 1; padding: .4vmin 1.2vmin; background: rgba(255,255,255,.15); color: #fff; }
+.hdr-btn { font-size: 2.4vmin; line-height: 1; padding: .7vmin 1.5vmin; background: #3461a8; color: #fff; font-weight: bold; white-space: nowrap; }
+#wer-name { font-size: 2.6vmin; max-width: 26vmin; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#clock { font-size: 3vmin; }
+
+main { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 3vmin 4vmin calc(4vmin + env(safe-area-inset-bottom)); }
+.schirm { max-width: 130vmin; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 2.5vmin; }
+h1 { font-size: 5vmin; margin: 0; color: #1f3b73; text-align: center; }
+.klein { font-size: 2.8vmin; color: #555; text-align: center; margin: 0; line-height: 1.4; }
+.fehler { font-size: 3vmin; color: #a32d2d; font-weight: bold; text-align: center; margin: 0; min-height: 4vmin; }
+.reihe { display: flex; gap: 3vmin; flex-wrap: wrap; justify-content: center; }
+.gross { font-size: 4.5vmin; font-weight: bold; color: #fff; padding: 4vmin 6vmin; border-radius: 2vmin; background: #534ab7; }
+.gross.grau { background: #5e5e5e; }
+.neben { font-size: 3vmin; padding: 1.4vmin 2.6vmin; background: #f0f0f0; border: 1px solid #666; }
+.gruen { font-size: 3.4vmin; font-weight: bold; padding: 1.8vmin 3.5vmin; background: #28a745; color: #fff; }
+
+/* Spielerliste */
+#suche { width: 100%; max-width: 90vmin; font-size: 3.2vmin; padding: 1.6vmin; border: 1px solid #999; border-radius: 1vmin; -webkit-user-select: text; user-select: text; }
+#liste { width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(38vmin, 1fr)); gap: 1.5vmin; }
+#liste button { font-size: 3.2vmin; padding: 2vmin; background: #fff; color: #1f3b73; border: 1px solid #bbb; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+#liste button small { display: block; font-size: 2.2vmin; color: #777; }
+#liste button.ohne { background: #e6e6e6; color: #888; }
+
+/* PIN */
+#punkte { font-size: 7vmin; letter-spacing: 3vmin; line-height: 1; padding-left: 3vmin; color: #534ab7; }
+#ziffern { display: grid; grid-template-columns: repeat(3, 16vmin); gap: 1.5vmin; }
+#ziffern button { font-size: 5vmin; font-weight: bold; height: 11vmin; background: #fff; border: 1px solid #999; }
+
+/* Spielauswahl */
+#spiele { width: 100%; max-width: 100vmin; display: flex; flex-direction: column; gap: 1.5vmin; }
+#spiele button { display: flex; justify-content: space-between; align-items: center; gap: 2vmin; font-size: 4vmin; font-weight: bold; padding: 2.2vmin 3vmin; background: #534ab7; color: #fff; text-align: left; }
+#spiele button small { font-size: 2.6vmin; font-weight: normal; }
+#spiele button:disabled { background: #8a8a8a; opacity: .6; }
+
+/* Bowlliard */
+#bogen { width: 100%; border-collapse: collapse; background: #fff; table-layout: fixed; text-align: center; }
+#bogen th { font-size: 2.4vmin; color: #555; padding: .6vmin 0; background: #eee; border: 1px solid #999; }
+#bogen td { border: 1px solid #999; padding: .8vmin 0; }
+#bogen .wuerfe td { font-size: 3.8vmin; font-weight: bold; height: 6.5vmin; white-space: nowrap; }
+#bogen .summen td { font-size: 3.8vmin; height: 6.5vmin; }
+#bogen .dran { background: #e8e5fb; outline: .4vmin solid #534ab7; outline-offset: -.4vmin; }
+#ansage { font-size: 3.6vmin; font-weight: bold; text-align: center; }
+#tasten { width: 100%; display: grid; grid-template-columns: repeat(6, 1fr); gap: 1.5vmin; }
+#tasten button { font-size: 5.5vmin; font-weight: bold; height: 13vmin; background: #fff; border: 1px solid #999; }
+#tasten button.alles { background: #534ab7; color: #fff; }
+#tasten button.alles small { display: block; font-size: 2.4vmin; }
+#ergebnis { display: flex; flex-direction: column; align-items: center; gap: 2vmin; }
+#ergebnis strong { font-size: 13vmin; line-height: 1; color: #534ab7; }
+
+/* Hilfe */
+#help-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 135; display: flex; align-items: center; justify-content: center; padding: 2vmin; }
+#help-card { background: #fff; width: 100%; max-width: 680px; max-height: 92vh; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+#help-head { background: #1f3b73; color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; font-size: 18px; font-weight: bold; }
+#help-head button { background: rgba(255,255,255,.16); color: #fff; padding: 6px 11px; font-size: 14px; }
+#help-body { overflow-y: auto; padding: 4px 18px 16px; font-size: 15px; line-height: 1.5; }
+#help-body h3 { color: #1f3b73; font-size: 15px; margin: 14px 0 4px; }
+#help-body ul { margin: 4px 0; padding-left: 20px; }
+#help-body li { margin: 3px 0; }
+</style>
+  <script type="module" crossorigin>(function(){const t=document.createElement("link").relList;if(t&&t.supports&&t.supports("modulepreload"))return;for(const r of document.querySelectorAll('link[rel="modulepreload"]'))l(r);new MutationObserver(r=>{for(const i of r)if(i.type==="childList")for(const o of i.addedNodes)o.tagName==="LINK"&&o.rel==="modulepreload"&&l(o)}).observe(document,{childList:!0,subtree:!0});function n(r){const i={};return r.integrity&&(i.integrity=r.integrity),r.referrerPolicy&&(i.referrerPolicy=r.referrerPolicy),r.crossOrigin==="use-credentials"?i.credentials="include":r.crossOrigin==="anonymous"?i.credentials="omit":i.credentials="same-origin",i}function l(r){if(r.ep)return;r.ep=!0;const i=n(r);fetch(r.href,i)}})();(function(){const e=document.createElement("style");e.textContent=".app-dlg-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:99999;}.app-dlg-box{background:#fff;color:#333;border-radius:10px;padding:22px 24px;max-width:460px;width:90%;box-shadow:0 12px 40px rgba(0,0,0,.35);font-family:Arial,sans-serif;}.app-dlg-box .app-dlg-title{font-weight:bold;color:#1f3b73;font-size:16px;margin-bottom:10px;}.app-dlg-box .app-dlg-msg{white-space:pre-wrap;font-size:15px;line-height:1.5;}.app-dlg-box .app-dlg-input{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;margin-top:12px;box-sizing:border-box;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default;}.app-dlg-box .app-dlg-actions{text-align:right;margin-top:18px;}.app-dlg-box .app-dlg-actions button{margin-left:8px;}.app-dlg-box button{background:#1f3b73;color:#fff;border:none;padding:9px 22px;border-radius:7px;font-weight:bold;font-size:14px;cursor:pointer;}.app-dlg-box button:hover{background:#16294f;}.app-dlg-box button.app-dlg-cancel{background:#6c757d;}.app-dlg-box button.app-dlg-cancel:hover{background:#5a6268;}",(document.head||document.documentElement).appendChild(e);function t(r){const i=document.createElement("div");return i.className="app-dlg-overlay",i.innerHTML='<div class="app-dlg-box" role="dialog" aria-modal="true">'+r+"</div>",document.body.appendChild(i),i}const n='<div class="app-dlg-title">🎱 Billard-Turnier</div>';function l(r,i){if(i.key!=="Tab")return;const o=[...r.querySelectorAll("button, input")].filter(p=>!p.disabled);if(o.length===0)return;const s=o[0],c=o[o.length-1],f=document.activeElement;(!r.contains(f)||i.shiftKey&&f===s||!i.shiftKey&&f===c)&&(i.preventDefault(),(i.shiftKey?c:s).focus())}window.alert=function(r){const i=t(n+'<div class="app-dlg-msg"></div><div class="app-dlg-actions"><button type="button" class="app-dlg-ok">OK</button></div>');i.querySelector(".app-dlg-msg").textContent=String(r??"");const o=()=>{i.remove(),document.removeEventListener("keydown",s)};function s(c){c.key==="Escape"?o():l(i,c)}i.querySelector(".app-dlg-ok").addEventListener("click",o),i.addEventListener("click",c=>{c.target===i&&o()}),document.addEventListener("keydown",s),i.querySelector(".app-dlg-ok").focus()},window.confirmModal=function(r,i){return i=i||{},new Promise(o=>{const s=t(n+'<div class="app-dlg-msg"></div><div class="app-dlg-actions"><button type="button" class="app-dlg-cancel"></button><button type="button" class="app-dlg-ok"></button></div>');s.querySelector(".app-dlg-msg").textContent=String(r??""),s.querySelector(".app-dlg-cancel").textContent=i.abbrechen||"Abbrechen",s.querySelector(".app-dlg-ok").textContent=i.ok||"OK";const c=p=>{s.remove(),document.removeEventListener("keydown",f),o(p)};function f(p){p.key==="Escape"?c(!1):l(s,p)}s.querySelector(".app-dlg-ok").addEventListener("click",()=>c(!0)),s.querySelector(".app-dlg-cancel").addEventListener("click",()=>c(!1)),s.addEventListener("click",p=>{p.target===s&&c(!1)}),document.addEventListener("keydown",f),s.querySelector(i.vorsicht?".app-dlg-cancel":".app-dlg-ok").focus()})},window.promptModal=function(r,i,o){return o=o||{},new Promise(s=>{const c=t(n+'<div class="app-dlg-msg"></div><input type="text" class="app-dlg-input"><div class="app-dlg-actions"><button type="button" class="app-dlg-cancel">Abbrechen</button><button type="button" class="app-dlg-ok">OK</button></div>');c.querySelector(".app-dlg-msg").textContent=String(r??"");const f=c.querySelector(".app-dlg-input");f.value=i==null?"":String(i),o.maxLength&&(f.maxLength=o.maxLength),o.numeric&&(f.inputMode="numeric",f.addEventListener("input",()=>{let h=f.value.replace(/\D/g,"");o.maxLength&&(h=h.slice(0,o.maxLength)),f.value=h}));const p=h=>{c.remove(),document.removeEventListener("keydown",U),s(h)};function U(h){h.key==="Escape"?p(null):l(c,h)}c.querySelector(".app-dlg-ok").addEventListener("click",()=>p(f.value)),c.querySelector(".app-dlg-cancel").addEventListener("click",()=>p(null)),f.addEventListener("keydown",h=>{h.key==="Enter"&&(h.preventDefault(),p(f.value))}),c.addEventListener("click",h=>{h.target===c&&p(null)}),document.addEventListener("keydown",U),setTimeout(()=>{f.focus(),f.select()},30)})}})();function ie(){const e=document.getElementById("app");if(!e)return;const t="";e.style.height=t,e.style.minHeight=t}window.addEventListener("resize",ie);function re(){const e=globalThis.crypto;if(typeof e?.randomUUID=="function")return e.randomUUID();const t=new Uint8Array(16);if(typeof e?.getRandomValues=="function")e.getRandomValues(t);else for(let l=0;l<16;l+=1)t[l]=Math.floor(Math.random()*256);t[6]=t[6]&15|64,t[8]=t[8]&63|128;const n=[...t].map(l=>l.toString(16).padStart(2,"0")).join("");return`${n.slice(0,8)}-${n.slice(8,12)}-${n.slice(12,16)}-${n.slice(16,20)}-${n.slice(20)}`}let C="offline",V="1";async function le(){const e=new URLSearchParams(window.location.search),t=e.get("table"),n=t&&/^[1-9]\d*$/.test(t)?t:null;return e.get("partie"),C="offline",V=n??"1",{betriebsart:C,tisch:V}}function ae(){return C==="angebunden"}let oe=null;function se(){return C==="angebunden"&&oe!==null}async function ce(){return[]}async function de(e,t){return{fehler:"CueDesk ist nicht erreichbar. Bitte noch einmal versuchen oder als Gast spielen."}}async function ue(e){return{code:"",text:"Keine Verbindung zu CueDesk."}}async function M(e){}function Z(){return ae()?new URL("../?geraet",window.location.href).toString():new URL("./index.html",window.location.href).toString()}const k=10,y=10,K=e=>e.reduce((t,n)=>t+n,0);function j(e,t){return t<k-1?e.length===2||e[0]===y:e.length<2?!1:e.length===3||K(e)<y}function D(e){const t=e.length-1;if(t>=0&&!j(e[t],t)){const n=e[t];let l=y;return n.forEach(r=>{l-=r,l===0&&(l=y)}),{fertig:!1,frame:t,aufnahme:n.length,rest:l}}return e.length>=k?{fertig:!0,frame:k-1,aufnahme:0,rest:0}:{fertig:!1,frame:e.length,aufnahme:0,rest:y}}function fe(e,t){const n=D(e);return n.fertig||!Number.isInteger(t)||t<0||t>n.rest?e:n.aufnahme===0?[...e,[t]]:[...e.slice(0,-1),[...e[e.length-1],t]]}function ge(e){if(e.length===0)return e;const t=e[e.length-1].slice(0,-1);return t.length?[...e.slice(0,-1),t]:e.slice(0,-1)}function H(e){const t=[];let n=0,l=!1;for(let r=0;r<k;r+=1){const i=e[r];if(l||!i||!j(i,r)){l=!0,t.push(null);continue}let o=K(i);if(r<k-1&&o===y){const s=e.slice(r+1).flat(),c=i.length===1?2:1;if(s.length<c){l=!0,t.push(null);continue}o+=K(s.slice(0,c))}n+=o,t.push(n)}return t}function X(e){return D(e).fertig?H(e)[k-1]:null}function _(e){let t=y,n=!0;return e.map(l=>{const r=l===t,i=r?n?"X":"/":l===0?"-":String(l);return t=r?y:t-l,n=r,i})}const pe=14400*1e3;function he(e,t,n){return e==="P0001"||n-Date.parse(t)>pe?"aufgeben":"spaeter"}function me(e){try{const t=JSON.parse(e??"[]");return Array.isArray(t)?t.filter(n=>n&&typeof n.kennung=="string"&&typeof n.sitzung=="string"):[]}catch{return[]}}function be(e,t,n=6e4){let l=Date.now();const r=()=>{l=Date.now()};["pointerdown","keydown","touchstart"].forEach(i=>document.addEventListener(i,r,{passive:!0})),setInterval(()=>{Date.now()-l>=t&&(l=Date.now(),e())},n)}function we(){if(!("wakeLock"in navigator)){console.info('[wake-lock] Screen Wake Lock nicht unterstuetzt – ggf. Auto-Sperre am Geraet manuell auf "Nie" stellen.');return}let e=null;const t=async()=>{if(!(e||document.visibilityState!=="visible"))try{e=await navigator.wakeLock.request("screen"),e.addEventListener("release",()=>{e=null})}catch{e=null}};t(),document.addEventListener("visibilitychange",()=>{document.visibilityState==="visible"&&t()}),["pointerdown","keydown","touchstart"].forEach(n=>document.addEventListener(n,t,{passive:!0})),setInterval(t,3e4)}function ve(e="fsBtn"){const t=document.getElementById(e);if(!t)return;const n=document.documentElement,l=!!(n.requestFullscreen||n.webkitRequestFullscreen),r=window.navigator.standalone===!0||window.matchMedia("(display-mode: standalone)").matches||window.matchMedia("(display-mode: fullscreen)").matches;if(!l||r){t.style.display="none";return}const i=()=>!!(document.fullscreenElement||document.webkitFullscreenElement),o=()=>{t.textContent=i()?"⤡ Beenden":"⤢ Vollbild"};t.addEventListener("click",()=>{try{const s=i()?(document.exitFullscreen||document.webkitExitFullscreen).call(document):(n.requestFullscreen||n.webkitRequestFullscreen).call(n);s&&typeof s.catch=="function"&&s.catch(()=>{})}catch{}}),["fullscreenchange","webkitfullscreenchange"].forEach(s=>document.addEventListener(s,o)),o()}we();ve();await le();const a=e=>document.getElementById(e),ye=1800*1e3,T="cuedesk-training-stand";let g=null,w="wer",d=[],E=null,u="offen",x="";function L(){try{g?sessionStorage.setItem(T,JSON.stringify({spieler:g,schirm:w,frames:d,kennung:E,speicherStand:u,ablehnung:x})):sessionStorage.removeItem(T)}catch{}}try{const e=JSON.parse(sessionStorage.getItem(T)??"null");e?.spieler&&Array.isArray(e.frames)&&({spieler:g,schirm:w,frames:d,kennung:E,speicherStand:u,ablehnung:x}=e,u==="laeuft"&&(u="spaeter"))}catch{}const Q="cuedesk-training-offen";let m=[];try{m=me(localStorage.getItem(Q))}catch{}function $(e){m=e;try{localStorage.setItem(Q,JSON.stringify(e))}catch{}}async function J(){for(const e of[...m]){const t=await ue().catch(()=>({code:"",text:""})),n=m.find(r=>r.kennung===e.kennung)??e,l=E===e.kennung;if(t&&he(t.code,e.gespieltAm,Date.now())==="spaeter"){l&&(u="spaeter");continue}if($(m.filter(r=>r.kennung!==e.kennung)),!t)l&&(u="gespeichert");else{const r=t.text||"Keine Verbindung zu CueDesk.";l?(u="abgelehnt",x=r):alert(`Das Bowlliard-Ergebnis von ${e.name} (${e.wert} Punkte) konnte nicht gespeichert werden: ${r} Bitte notieren.`)}n.abgemeldet&&!m.some(r=>r.sitzung===e.sitzung)&&await M(e.sitzung).catch(()=>{})}L(),w==="bowlliard"&&S()}let W=Promise.resolve();const I=()=>W=W.then(J,J);m.length&&I();setInterval(()=>{m.length&&I()},3e4);window.addEventListener("online",()=>{m.length&&I()});async function Y(){const e=X(d);!g?.sitzung||e===null||u!=="offen"||(u="laeuft",$([...m,{sitzung:g.sitzung,kennung:E,spiel:"bowlliard",wert:e,daten:{frames:d},gespieltAm:new Date().toISOString(),name:g.name}]),L(),S(),await I())}async function P(){const e=g?.sitzung;g=null,d=[],E=null,u="offen",x="",b("wer"),e&&(m.some(t=>t.sitzung===e)?$(m.map(t=>t.sitzung===e?{...t,abgemeldet:!0}:t)):await Promise.race([M().catch(()=>{}),new Promise(t=>setTimeout(t,2e3))]))}const ke=()=>w==="bowlliard"&&d.length>0&&(!D(d).fertig||!!g?.sitzung&&u==="offen"),R=async()=>!ke()||confirmModal("Der Durchgang ist noch nicht gespeichert und geht verloren.",{ok:"Durchgang verwerfen",abbrechen:"Weiterspielen",vorsicht:!0});function b(e){w=e,["wer","spieler","pin","wahl","bowlliard"].forEach(t=>{a("s-"+t).hidden=t!==e}),a("wer-name").textContent=g?.name??"",a("abmelden").hidden=!g,a("abmelden").textContent=g?.sitzung?"Abmelden":"Beenden",a("hdr-title").textContent=e==="bowlliard"?"BOWLLIARD":"TRAINING",e==="bowlliard"&&S(),L()}const ee=se();a("wer-verein").disabled=!ee;a("wer-text").textContent=ee?"Vereinsspieler: Anmelden mit der Trainings-PIN, das Ergebnis wird gespeichert. Gast: Das Spiel läuft genauso, gespeichert wird nichts.":"Vereinsspieler können sich nur an einem mit CueDesk verbundenen Tablet anmelden. Als Gast läuft das Spiel genauso, gespeichert wird nichts.";let z=[],A=null;function O(){const e=a("suche").value.trim().toLowerCase(),t=z.filter(n=>n.name.toLowerCase().includes(e));a("liste").replaceChildren(...t.map(n=>{const l=document.createElement("button");if(l.type="button",l.textContent=n.name,!n.hat_pin){l.className="ohne";const r=document.createElement("small");r.textContent="noch keine PIN",l.append(r)}return l.addEventListener("click",()=>{if(!n.hat_pin){alert(`${n.name} hat noch keine Trainings-PIN. Sie wird in CueDesk unter „Mein Konto“ festgelegt. Bis dahin kannst du als Gast spielen.`);return}A=n,G(""),a("pin-name").textContent=n.name,b("pin")}),l}))}async function Ee(){const e=a("liste-fehler");a("suche").value="",z=[],O(),e.hidden=!0,b("spieler");try{if(z=await ce(),!z.length)throw new Error("Der Verein hat noch keine Mitglieder angelegt.");O()}catch(t){e.textContent="Die Spielerliste ließ sich nicht laden. "+(t?.message??""),e.hidden=!1}}let v="",N=!1;function B(){a("punkte").textContent="●".repeat(v.length)+"○".repeat(4-v.length)}function G(e){v="",a("pin-fehler").textContent=e,B()}async function F(e){if(N)return;if(e==="weg"){v=v.slice(0,-1),B();return}if(v.length>=4||(v+=e,a("pin-fehler").textContent="",B(),v.length<4))return;N=!0;const t=A,n=await de(t.id).catch(()=>({fehler:"CueDesk ist nicht erreichbar."}));if(N=!1,G(n.fehler??""),!n.fehler){if(w!=="pin"||A!==t){M(n.sitzung).catch(()=>{});return}g={name:n.name,sitzung:n.sitzung},b("wahl")}}["1","2","3","4","5","6","7","8","9","","0","weg"].forEach(e=>{const t=document.createElement(e?"button":"span");e&&(t.type="button",t.textContent=e==="weg"?"⌫":e,e==="weg"&&t.setAttribute("aria-label","Letzte Ziffer löschen"),t.addEventListener("click",()=>{F(e)})),a("ziffern").append(t)});document.addEventListener("keydown",e=>{w==="pin"&&(/^[0-9]$/.test(e.key)?F(e.key):e.key==="Backspace"&&F("weg"))});function te(){d=[],E=re(),u="offen",x="",b("bowlliard")}const q=(e,t,n)=>{const l=document.createElement(e);return l.textContent=t,n&&(l.className="dran"),l};function S(){const e=D(d),t=H(d),n=Array.from({length:k},(i,o)=>o),l=i=>!e.fertig&&i===e.frame;a("b-kopf").replaceChildren(...n.map(i=>q("th",String(i+1),!1))),a("b-wuerfe").replaceChildren(...n.map(i=>q("td",d[i]?_(d[i]).join(" "):"",l(i)))),a("b-summen").replaceChildren(...n.map(i=>q("td",t[i]??"",l(i)))),a("ansage").textContent=e.fertig?"Endergebnis":`Frame ${e.frame+1} · ${e.aufnahme+1}. Aufnahme · ${e.rest} ${e.rest===1?"Kugel":"Kugeln"} auf dem Tisch – wie viele sind gefallen?`,a("tasten").hidden=e.fertig,a("tasten").replaceChildren(...e.fertig?[]:Array.from({length:11},(i,o)=>{const s=document.createElement("button");if(s.type="button",s.textContent=String(o),s.disabled=o>e.rest,o===e.rest){s.className="alles";const c=document.createElement("small");c.textContent=_([...e.aufnahme?d[e.frame]:[],o]).at(-1)==="X"?"Strike":"Spare",s.append(c)}return s.addEventListener("click",()=>{d=fe(d,o),L(),S()}),s}));const r=!!g?.sitzung;a("ergebnis").hidden=!e.fertig,a("punktzahl").textContent=String(X(d)??""),a("speichern").hidden=!r||!["offen","laeuft"].includes(u),a("speichern").disabled=u==="laeuft",a("speichern").textContent=u==="laeuft"?"Wird gespeichert …":"Ergebnis speichern",a("nochmal").hidden=r&&["offen","laeuft"].includes(u),a("speicher-text").textContent=r?u==="gespeichert"?"Gespeichert. In CueDesk steht es unter „Trainingsspiele“.":u==="spaeter"?"Keine Verbindung. Das Tablet schickt das Ergebnis nach, sobald CueDesk wieder erreichbar ist.":u==="abgelehnt"?`Nicht gespeichert: ${x} Bitte das Ergebnis notieren.`:"Stimmt alles? Mit „Rückgängig“ lässt sich die letzte Aufnahme noch ändern.":"Als Gast gespielt, das Ergebnis wird nicht gespeichert.",a("undo").disabled=d.length===0||u!=="offen"}a("wer-verein").addEventListener("click",()=>{Ee()});a("wer-gast").addEventListener("click",()=>{g={name:"Gast",sitzung:null},b("wahl")});a("suche").addEventListener("input",O);document.querySelector("[data-zurueck]").addEventListener("click",()=>b("wer"));a("pin-zurueck").addEventListener("click",()=>{A=null,G(""),b("spieler")});a("spiel-bowlliard").addEventListener("click",te);a("undo").addEventListener("click",()=>{d=ge(d),L(),S()});a("speichern").addEventListener("click",()=>{Y()});a("nochmal").addEventListener("click",te);a("zur-wahl").addEventListener("click",async()=>{await R()&&(d=[],b("wahl"))});a("abmelden").addEventListener("click",async()=>{await R()&&await P()});a("home-btn").addEventListener("click",async()=>{await R()&&(await P(),window.location.href=Z())});a("helpBtn").addEventListener("click",()=>{a("help-overlay").hidden=!1});a("helpCloseBtn").addEventListener("click",()=>{a("help-overlay").hidden=!0});a("help-overlay").addEventListener("click",e=>{e.target===a("help-overlay")&&(a("help-overlay").hidden=!0)});be(async()=>{g&&(await Y(),await P()),window.location.href=Z()},ye);const ne=()=>{a("clock").textContent=new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})};ne();setInterval(ne,1e4);b(g&&["wahl","bowlliard"].includes(w)?w:"wer");</script>
+</head>
+<body>
+
+<div id="header">
+  <div class="hdr-left">
+    <button id="home-btn" type="button" title="Zur Startseite">🏠</button>
+    <button id="helpBtn" class="hdr-btn" type="button">❓ Hilfe</button>
+    <button id="fsBtn" class="hdr-btn" type="button" title="Vollbild">⤢ Vollbild</button>
+  </div>
+  <div id="hdr-title">TRAINING</div>
+  <div class="hdr-right">
+    <span id="wer-name"></span>
+    <button id="abmelden" class="hdr-btn" type="button" title="Training beenden, damit der Nächste ans Tablet kann" hidden>Abmelden</button>
+    <div id="clock"></div>
+  </div>
+</div>
+
+<main>
+  <div class="schirm" id="s-wer" hidden>
+    <h1>Wer trainiert?</h1>
+    <div class="reihe">
+      <button class="gross" id="wer-verein" type="button">Vereinsspieler</button>
+      <button class="gross grau" id="wer-gast" type="button">Gast</button>
+    </div>
+    <p class="klein" id="wer-text"></p>
+  </div>
+
+  <div class="schirm" id="s-spieler" hidden>
+    <h1>Wer bist du?</h1>
+    <input id="suche" type="search" placeholder="Name suchen" aria-label="Name suchen" autocomplete="off">
+    <p class="fehler" id="liste-fehler" role="alert" hidden></p>
+    <div id="liste"></div>
+    <button class="neben" data-zurueck type="button">Zurück</button>
+  </div>
+
+  <div class="schirm" id="s-pin" hidden>
+    <h1 id="pin-name"></h1>
+    <p class="klein">Trainings-PIN eingeben (4 Ziffern)</p>
+    <div id="punkte" aria-live="polite"></div>
+    <p class="fehler" id="pin-fehler" role="alert"></p>
+    <div id="ziffern"></div>
+    <button class="neben" id="pin-zurueck" type="button">Zurück</button>
+  </div>
+
+  <div class="schirm" id="s-wahl" hidden>
+    <h1>Trainingsspiel wählen</h1>
+    <div id="spiele">
+      <button id="spiel-bowlliard" type="button"><span>Bowlliard</span><small>10 Frames, höchstens 300 Punkte</small></button>
+      <button type="button" disabled><span>Equal Offense</span><small>folgt</small></button>
+      <button type="button" disabled><span>One Pocket</span><small>folgt</small></button>
+      <button type="button" disabled><span>Progressive X-Ball</span><small>folgt</small></button>
+      <button type="button" disabled><span>Rotation</span><small>folgt</small></button>
+    </div>
+  </div>
+
+  <div class="schirm" id="s-bowlliard" hidden>
+    <table id="bogen" aria-label="Wertungsbogen Bowlliard">
+      <thead><tr id="b-kopf"></tr></thead>
+      <tbody><tr class="wuerfe" id="b-wuerfe"></tr><tr class="summen" id="b-summen"></tr></tbody>
+    </table>
+    <div id="ansage" aria-live="polite"></div>
+    <div id="tasten"></div>
+    <div id="ergebnis" hidden>
+      <strong id="punktzahl"></strong>
+      <p class="klein" id="speicher-text" role="status"></p>
+      <div class="reihe">
+        <button class="gruen" id="speichern" type="button">Ergebnis speichern</button>
+        <button class="gruen" id="nochmal" type="button">Neuer Durchgang</button>
+      </div>
+    </div>
+    <div class="reihe">
+      <button class="neben" id="undo" type="button">↩️ Rückgängig</button>
+      <button class="neben" id="zur-wahl" type="button">Spielauswahl</button>
+    </div>
+  </div>
+</main>
+
+<div id="help-overlay" hidden>
+  <div id="help-card" role="dialog" aria-modal="true" aria-label="Hilfe zum Training">
+    <div id="help-head"><span>❓ Hilfe – Training</span><button id="helpCloseBtn" type="button">✕ Schließen</button></div>
+    <div id="help-body">
+      <h3>Anmelden</h3>
+      <ul>
+        <li><b>Vereinsspieler</b> – Namen antippen und die eigene <b>Trainings-PIN</b> eingeben. Das Ergebnis steht danach in CueDesk unter <b>Trainingsspiele</b>.</li>
+        <li><b>Noch keine PIN?</b> In CueDesk unter <b>Mein Konto</b> bei <b>Trainings-PIN</b> festlegen. Bis dahin als <b>Gast</b> spielen.</li>
+        <li>Nach 5 falschen Versuchen ist die PIN 15 Minuten gesperrt.</li>
+        <li><b>Gast</b> – Das Spiel läuft genauso, gespeichert wird nichts.</li>
+        <li><b>Abmelden</b> nicht vergessen. Nach 30 Minuten ohne Eingabe meldet das Tablet von selbst ab.</li>
+      </ul>
+      <h3>Bowlliard: So wird gespielt</h3>
+      <ul>
+        <li>10 Kugeln im Dreieck. Der Anstoß ist frei und zählt nicht; dabei gefallene Kugeln kommen zurück auf den Tisch.</li>
+        <li>Danach geht es mit Ball in Hand im Kopffeld los. Eine Ansage ist nicht nötig, jede versenkte Kugel zählt einen Punkt.</li>
+        <li>Je Frame hast du höchstens zwei Aufnahmen, um alle 10 Kugeln zu versenken. Ein Spiel hat 10 Frames.</li>
+      </ul>
+      <h3>Bowlliard: So wird gezählt</h3>
+      <ul>
+        <li><b>X (Strike)</b> – alle 10 in der ersten Aufnahme: 10 Punkte und dazu die nächsten beiden Aufnahmen.</li>
+        <li><b>/ (Spare)</b> – der Rest in der zweiten Aufnahme: 10 Punkte und dazu die nächste Aufnahme.</li>
+        <li><b>10. Frame</b> – nach einem Strike gibt es zwei Zusatz-Aufnahmen, nach einem Spare eine.</li>
+        <li>Die Summe unter einem Frame erscheint erst, wenn der Bonus feststeht.</li>
+      </ul>
+      <h3>Bedienung</h3>
+      <ul>
+        <li>Nach jeder Aufnahme antippen, wie viele Kugeln darin gefallen sind. Die violette Taste räumt den Rest ab (Strike oder Spare).</li>
+        <li><b>Rückgängig</b> nimmt die letzte Aufnahme zurück, auch nach dem letzten Frame, solange nicht gespeichert ist.</li>
+        <li>Ist die Verbindung beim Speichern weg, schickt das Tablet das Ergebnis nach, sobald sie wieder da ist (bis zu 4 Stunden).</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
